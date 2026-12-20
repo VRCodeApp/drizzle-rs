@@ -30,6 +30,10 @@ pub trait SQLEnumVariants {
     /// [`VARIANTS`](Self::VARIANTS) order: the discriminant for an
     /// integer-stored enum, the quoted label otherwise.
     const DEFAULT_LITERALS: &'static [&'static str] = &[];
+
+    /// The Rust variant identifier names, in [`VARIANTS`](Self::VARIANTS) order,
+    /// so `default = Enum::Variant` resolves even when a variant uses `rename`.
+    const VARIANT_NAMES: &'static [&'static str] = &[];
 }
 
 /// The SQL literal of `T`'s variant `label` as a column `DEFAULT`, from
@@ -45,7 +49,9 @@ pub trait SQLEnumVariants {
 pub const fn enum_default_literal<T: SQLEnumVariants>(label: &str) -> &'static str {
     let mut index = 0;
     while index < T::VARIANTS.len() {
-        if str_eq(T::VARIANTS[index].label, label) && index < T::DEFAULT_LITERALS.len() {
+        let matches_label = str_eq(T::VARIANTS[index].label, label);
+        let matches_variant = index < T::VARIANT_NAMES.len() && str_eq(T::VARIANT_NAMES[index], label);
+        if (matches_label || matches_variant) && index < T::DEFAULT_LITERALS.len() {
             return T::DEFAULT_LITERALS[index];
         }
         index += 1;

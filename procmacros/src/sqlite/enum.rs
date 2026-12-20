@@ -563,10 +563,15 @@ pub fn generate_enum_impl(
             }
         })
         .collect();
+    let variant_names: Box<[_]> = resolved
+        .iter()
+        .map(|(ident, _value)| ident.to_string())
+        .collect();
     let enum_variants_impl = quote! {
         impl #sql_enum_variants for #name {
             const VARIANTS: &'static [#enum_variant_ref] = &[#(#enum_variant_entries),*];
             const DEFAULT_LITERALS: &'static [&'static str] = &[#(#default_literals),*];
+            const VARIANT_NAMES: &'static [&'static str] = &[#(#variant_names),*];
         }
     };
 

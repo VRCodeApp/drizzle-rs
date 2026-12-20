@@ -797,15 +797,15 @@ fn generate_column_field(column: &Column, ctx: &TableGenContext<'_>) -> (String,
     if let Some(default) = &column.default
         && column.generated.is_none()
     {
-        if let (Some(_enum_name), Some(values), Some(raw_label)) = (
+        if let (Some(enum_name), Some(values), Some(raw_label)) = (
             enum_type_name.as_deref(),
             enum_values.as_deref(),
             unquote_sql_string_literal(default),
         ) && values.iter().any(|v| v == &raw_label)
         {
             attrs.push(format!(
-                "default = \"{}\"",
-                escape_for_rust_literal(&raw_label)
+                "default = {enum_name}::{}",
+                enum_variant_ident(&raw_label)
             ));
         } else if is_bool_column(column)
             && let Some(value) = bool_default(default)
@@ -1770,7 +1770,7 @@ pub struct AppSchema {
         assert!(generated.code.contains("#[derive(SQLiteEnum, Clone, Copy, Debug, PartialEq, Eq)]"));
         assert!(generated.code.contains("pub enum SettingsMode"));
         assert!(generated.code.contains("#[sqlite_enum(rename = \"selective-passthrough\")]"));
-        assert!(generated.code.contains("default = \"selective-passthrough\""));
+        assert!(generated.code.contains("default = SettingsMode::SelectivePassthrough"));
         assert!(generated.code.contains("pub mode: SettingsMode,"));
     }
 }
