@@ -883,7 +883,7 @@ fn generate_column_field(column: &Column, ctx: &TableGenContext<'_>) -> (String,
     let is_integer_pk = is_pk
         && !ctx.is_composite_pk
         && SQLTypeCategory::from_sql_type(&column.sql_type) == SQLTypeCategory::Integer;
-    let is_not_null = column.not_null || is_integer_pk;
+    let is_not_null = column.not_null || is_pk;
 
     // Determine Rust type from SQL type. drizzle-orm's boolean-mode integer
     // columns are only recognizable by a `true`/`false` default; a `bool`
