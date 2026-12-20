@@ -4,7 +4,28 @@ use crate::common::enum_utils::{
 use crate::paths::{core as core_paths, sqlite as sqlite_paths};
 use proc_macro2::TokenStream;
 use quote::quote;
-use syn::{Attribute, DataEnum, Ident};
+use syn::{Attribute, DataEnum, Ident, LitStr, Variant};
+
+fn variant_label(variant: &Variant) -> syn::Result<String> {
+    let mut renamed = None;
+    for attr in &variant.attrs {
+        if !attr.path().is_ident("sqlite_enum") {
+            continue;
+        }
+        attr.parse_nested_meta(|meta| {
+            if meta.path.is_ident("rename") {
+                let value: LitStr = meta.value()?.parse()?;
+                if renamed.replace(value.value()).is_some() {
+                    return Err(meta.error("duplicate `rename` in #[sqlite_enum]"));
+                }
+                Ok(())
+            } else {
+                Err(meta.error("expected `rename = \"...\"` in #[sqlite_enum]"))
+            }
+        })?;
+    }
+    Ok(renamed.unwrap_or_else(|| variant.ident.to_string()))
+}
 // Generate implementation for text-based enum representation
 pub fn generate_enum_impl(
     name: &Ident,
@@ -32,23 +53,33 @@ pub fn generate_enum_impl(
     // `MySQLEnum`; those then leave the dialect-neutral impls to this derive.
     validate_marker_attribute(attrs, "sqlite_enum")?;
 
-    let display_variants = data.variants.iter().map(|variant| {
-        let variant_name = &variant.ident;
-        let variant_str = variant_name.to_string();
+    let variant_labels: Vec<String> = data
+        .variants
+        .iter()
+        .map(variant_label)
+        .collect::<syn::Result<_>>()?;
 
-        quote! {
-            #name::#variant_name => write!(f, #variant_str),
-        }
-    });
+    let display_variants = data
+        .variants
+        .iter()
+        .zip(&variant_labels)
+        .map(|(variant, label)| {
+            let variant_name = &variant.ident;
+
+            quote! {
+                #name::#variant_name => write!(f, #label),
+            }
+        });
 
     let to_str_variants: Vec<_> = data
         .variants
         .iter()
-        .map(|variant| {
+        .zip(&variant_labels)
+        .map(|(variant, label)| {
             let ident = &variant.ident;
 
             quote! {
-                #name::#ident => stringify!(#ident)
+                #name::#ident => #label
             }
         })
         .collect();
@@ -56,11 +87,12 @@ pub fn generate_enum_impl(
     let to_str_ref_variants: Box<_> = data
         .variants
         .iter()
-        .map(|variant| {
+        .zip(&variant_labels)
+        .map(|(variant, label)| {
             let ident = &variant.ident;
 
             quote! {
-                &#name::#ident => stringify!(#ident)
+                &#name::#ident => #label
             }
         })
         .collect();
@@ -68,11 +100,12 @@ pub fn generate_enum_impl(
     let from_str_variants: Box<_> = data
         .variants
         .iter()
-        .map(|variant| {
+        .zip(&variant_labels)
+        .map(|(variant, label)| {
             let ident = &variant.ident;
 
             quote! {
-                stringify!(#ident) => #name::#ident,
+                #label => #name::#ident,
             }
         })
         .collect();
@@ -512,8 +545,8 @@ pub fn generate_enum_impl(
     let sql_enum_variants = core_paths::sql_enum_variants();
     let enum_variant_entries: Box<[_]> = resolved
         .iter()
-        .map(|(ident, value)| {
-            let label = ident.to_string();
+        .zip(&variant_labels)
+        .map(|((_ident, value), label)| {
             quote! { #enum_variant_ref { label: #label, discriminant: #value } }
         })
         .collect();
@@ -521,11 +554,12 @@ pub fn generate_enum_impl(
     // an integer-stored enum, the quoted label otherwise.
     let default_literals: Box<[_]> = resolved
         .iter()
-        .map(|(ident, value)| {
+        .zip(&variant_labels)
+        .map(|((_ident, value), label)| {
             if is_integer_storage {
                 value.to_string()
             } else {
-                format!("'{ident}'")
+                format!("'{}'", label.replace('\'', "''"))
             }
         })
         .collect();

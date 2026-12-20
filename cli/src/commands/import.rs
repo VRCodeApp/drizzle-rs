@@ -181,9 +181,15 @@ pub fn run(
         db.map(crate::config::DatabaseConfig::effective_introspect_datetime)
             .unwrap_or_default()
     });
+    let snapshot_label = source
+        .snapshot_path
+        .strip_prefix(opts.path.parent().unwrap_or(&opts.path))
+        .ok()
+        .or_else(|| source.snapshot_path.file_name().map(Path::new))
+        .unwrap_or(&source.snapshot_path);
     let module_doc = format!(
         "Imported from the drizzle-kit snapshot {}",
-        forward_slashes(&source.snapshot_path)
+        forward_slashes(snapshot_label)
     );
     let generated = schema_code(
         &snapshot,
